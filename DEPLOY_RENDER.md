@@ -94,6 +94,23 @@ The local demo workspace remains separate. This release does not automatically m
 
 ## Troubleshooting
 
+### Login says "Email or password is incorrect"
+
+Login checks the administrator saved in MongoDB. `ADMIN_EMAIL` and `ADMIN_PASSWORD` normally create the first account only; changing these environment variables does not overwrite an existing account.
+
+If you own the Render service and need to apply new login credentials:
+
+1. Make sure the latest source containing `server/recover-admin.js` is deployed.
+2. In **Render > cms-branch-kyc > Environment**, enter your intended `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Enter the values without wrapping them in quote characters in the dashboard. Keep the password private and use at least 12 characters (at most 72 UTF-8 bytes).
+3. Add `ADMIN_RECOVERY_ID` with a fresh identifier, for example `login-recovery-20261203-01`. This is an opt-in recovery request. Do not reuse an identifier that has already been applied.
+4. Use **Save, rebuild, and deploy**. If environment changes were saved with **Save only**, use **Manual Deploy > Deploy latest commit** so the new code and environment are both active.
+5. Wait for the deploy to be Live. The application logs should say **Administrator recovery applied**. Sign in with the exact credentials from step 2.
+6. After successful login, remove `ADMIN_RECOVERY_ID` and `ADMIN_PASSWORD`, set `BOOTSTRAP_ADMIN=false`, and save/deploy again. Your login remains in MongoDB.
+
+Recovery creates an administrator if none exists. If the database has exactly one administrator, recovery updates that account's login to the configured email/password. If there are multiple accounts, `ADMIN_EMAIL` must match an existing one, and only that account is updated. Employee records, vehicle records and document images are not touched. Every applied recovery ID is recorded so leaving it set does not keep resetting the password on restarts, and old IDs cannot be replayed. Existing signed-in sessions expire normally; rotating `JWT_SECRET` separately signs all sessions out if required.
+
+There is no public password-reset endpoint. Credentials belong only in private hosting settings, never in GitHub, chat or report screenshots.
+
 | Symptom | Check |
 | --- | --- |
 | MongoDB connection / server-selection error | Atlas connection string, database user's password, and Render outbound ranges in Atlas Network Access |

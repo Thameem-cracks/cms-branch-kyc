@@ -50,7 +50,7 @@ export function createApp({config:c,store}) {
   app.post('/api/auth/demo',loginLimiter,(_req,res)=>{if(!c.demo)return res.status(404).json({message:'Not available'});signIn(res,{id:'demo-manager',name:'Branch Manager',email:'demo@cms.local'});});
   app.post('/api/auth/login',loginLimiter,async(req,res)=>{
     if(c.demo)return res.status(400).json({message:'Use Explore demo to enter the demo workspace.'});
-    const {email,password}=z.object({email:z.string().email(),password:z.string().min(1).max(128)}).parse(req.body);
+    const {email,password}=z.object({email:z.string().trim().toLowerCase().email(),password:z.string().min(1).max(128)}).parse(req.body);
     const user=await User.findOne({email:email.toLowerCase()});
     if(!user||!await bcrypt.compare(password,user.passwordHash))return res.status(401).json({message:'Email or password is incorrect.'});
     signIn(res,{id:user.id,name:user.name,email:user.email});

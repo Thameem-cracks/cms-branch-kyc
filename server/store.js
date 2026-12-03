@@ -14,7 +14,7 @@ const recordSchema = new mongoose.Schema({
 }, {versionKey: false});
 recordSchema.index({employeeId: 1}, {unique: true, partialFilterExpression: {employeeId: {$type: 'string'}}});
 recordSchema.index({registration: 1}, {unique: true, partialFilterExpression: {registration: {$type: 'string'}}});
-export const User = mongoose.models.User || mongoose.model('User', new mongoose.Schema({email:{type:String,unique:true},name:String,passwordHash:String},{versionKey:false}));
+export const User = mongoose.models.User || mongoose.model('User', new mongoose.Schema({email:{type:String,unique:true},name:String,passwordHash:String,recoveryIds:[String]},{versionKey:false}));
 const Record = mongoose.models.Record || mongoose.model('Record', recordSchema);
 const Setting = mongoose.models.Setting || mongoose.model('Setting', new mongoose.Schema({id:{type:String,unique:true},value:mongoose.Schema.Types.Mixed},{versionKey:false}));
 const Event = mongoose.models.Event || mongoose.model('Event', new mongoose.Schema({id:String,action:String,label:String,at:String,user:String},{versionKey:false}));
