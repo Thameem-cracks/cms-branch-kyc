@@ -5,7 +5,7 @@ import {bootstrapAdmin} from './bootstrap-admin.js';
 import {recoverAdmin} from './recover-admin.js';
 validateConfig(config);
 const store=await createStore({demo:config.demo,mongoUri:config.mongoUri});
-if(!config.demo){
+if(!config.demo&&config.accessMode==='password'){
   const recovery=await recoverAdmin();
   if(['created','recovered'].includes(recovery.status))console.log('Administrator recovery applied. Sign in using the ADMIN_EMAIL and ADMIN_PASSWORD configured for this recovery.');
   const admin=await bootstrapAdmin();

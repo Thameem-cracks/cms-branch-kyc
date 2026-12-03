@@ -3,7 +3,7 @@ import helmet from 'helmet';
 import multer from 'multer';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash,timingSafeEqual} from 'node:crypto';
 import {readFile,writeFile,unlink,mkdir} from 'node:fs/promises';
 import {Readable} from 'node:stream';
 import path from 'node:path';
@@ -22,6 +22,10 @@ function detect(buffer) {
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 export function createApp({config:c,store}) {
   const app=express();
+  const privateAccess=!c.demo&&c.accessMode==='private-link';
+  const accessMode=c.demo?'demo':privateAccess?'private-link':'password';
+  const keyHash=createHash('sha256').update(c.dashboardKey||'').digest();
+  const keyVersion=keyHash.toString('hex');
   app.disable('x-powered-by');
   app.use(helmet({contentSecurityPolicy:{directives:{defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'"],imgSrc:["'self'",'data:','blob:'],workerSrc:["'self'",'blob:'],connectSrc:["'self'"],fontSrc:["'self'",'data:'],objectSrc:["'none'"],frameAncestors:["'none'"]},useDefaults:true},crossOriginEmbedderPolicy:false,strictTransportSecurity:c.production?undefined:false}));
   app.use(express.json({limit:'100kb'}));
@@ -44,11 +48,18 @@ export function createApp({config:c,store}) {
     if(entry.count>=20){res.set('Retry-After',String(Math.ceil((entry.until-now)/1000)));return res.status(429).json({message:'Too many sign-in attempts. Try again in 15 minutes.'});}
     entry.count++;attempts.set(key,entry);next();
   }
-  app.get('/api/health',(_req,res)=>res.json({ok:true,mode:c.demo?'demo':'connected'}));
-  const cookie={httpOnly:true,sameSite:'strict',secure:c.production,path:'/',maxAge:8*3600000};
-  function signIn(res,user) {const token=jwt.sign({id:user.id,name:user.name,email:user.email},c.jwtSecret,{expiresIn:'8h',algorithm:'HS256'});res.cookie('cms_session',token,cookie);return res.json({user,mode:c.demo?'demo':'connected'});}
+  app.get('/api/health',(_req,res)=>res.json({ok:true,mode:c.demo?'demo':'connected',accessMode}));
+  const cookie={httpOnly:true,sameSite:'strict',secure:c.production,path:'/',maxAge:privateAccess?30*24*3600000:8*3600000};
+  function signIn(res,user,claims={}) {const token=jwt.sign({id:user.id,name:user.name,email:user.email,...claims},c.jwtSecret,{expiresIn:privateAccess?'30d':'8h',algorithm:'HS256'});res.cookie('cms_session',token,cookie);return res.json({user,mode:c.demo?'demo':'connected',accessMode});}
+  app.post('/api/auth/access',loginLimiter,(_req,res,next)=>{
+    if(!privateAccess)return res.status(404).json({message:'Private dashboard access is not enabled.'});
+    const input=z.object({key:z.string().min(32).max(256)}).safeParse(_req.body);
+    if(!input.success||!timingSafeEqual(createHash('sha256').update(input.data.key).digest(),keyHash))return res.status(401).json({message:'This private dashboard link is invalid or has been replaced. Open your current private link.'});
+    signIn(res,{id:'branch-owner',name:c.ownerName||'Branch Manager',email:''},{access:'private-link',keyVersion});
+  });
   app.post('/api/auth/demo',loginLimiter,(_req,res)=>{if(!c.demo)return res.status(404).json({message:'Not available'});signIn(res,{id:'demo-manager',name:'Branch Manager',email:'demo@cms.local'});});
   app.post('/api/auth/login',loginLimiter,async(req,res)=>{
+    if(privateAccess)return res.status(404).json({message:'Email/password login is disabled. Open your private dashboard link.'});
     if(c.demo)return res.status(400).json({message:'Use Explore demo to enter the demo workspace.'});
     const {email,password}=z.object({email:z.string().trim().toLowerCase().email(),password:z.string().min(1).max(128)}).parse(req.body);
     const user=await User.findOne({email:email.toLowerCase()});
@@ -57,10 +68,15 @@ export function createApp({config:c,store}) {
   });
   app.post('/api/auth/logout',(_req,res)=>res.clearCookie('cms_session',{...cookie,maxAge:undefined}).json({ok:true}));
   app.use('/api',(req,res,next)=>{
-    try {req.user=jwt.verify(req.cookies.cms_session,c.jwtSecret,{algorithms:['HS256']});next();}
-    catch {res.status(401).json({message:'Please sign in to continue.'});}
+    try {
+      req.user=jwt.verify(req.cookies.cms_session,c.jwtSecret,{algorithms:['HS256']});
+      if(privateAccess&&(req.user.access!=='private-link'||req.user.keyVersion!==keyVersion))throw new Error('Private access changed');
+      if(!privateAccess&&req.user.access==='private-link')throw new Error('Access mode changed');
+      next();
+    }
+    catch {res.status(401).json({message:privateAccess?'Open your private dashboard link to continue.':'Please sign in to continue.'});}
   });
-  app.get('/api/auth/me',(req,res)=>res.json({user:{id:req.user.id,name:req.user.name,email:req.user.email},mode:c.demo?'demo':'connected'}));
+  app.get('/api/auth/me',(req,res)=>res.json({user:{id:req.user.id,name:req.user.name,email:req.user.email},mode:c.demo?'demo':'connected',accessMode}));
   app.get('/api/workspace',async(_req,res)=>res.json({records:await store.records(),settings:await store.settings(),events:await store.events()}));
   // Serialize writes in this single-process branch server to prevent two uploads
   // or edits from overwriting each other's document arrays.

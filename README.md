@@ -2,7 +2,7 @@
 
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/Thameem-cracks/cms-branch-kyc)
 
-The deployment form prompts for your private MongoDB, Cloudinary and initial administrator settings. Review that the service plan is Free before deploying.
+The deployment form prompts for your private MongoDB and Cloudinary settings and generates a private dashboard access key. No admin email/password is required. Review that the service plan is Free before deploying.
 
 A React + Tailwind CSS application with a Node.js / Express API, MongoDB records and authenticated Cloudinary image storage. Built for CMS Info Systems Ltd, Ambattur Branch, to prepare employee and vehicle KYC packs for State Bank of India (SCAB).
 
@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173 and choose **Explore demo workspace**. Demo mode needs no cloud accounts. It includes fictional records, saves changes in `data/demo.json` and keeps uploads in `data/uploads`. No identity scans or signatures are fabricated. Demo reports carry a visible sample label. The demo API binds only to the local computer.
+Open http://127.0.0.1:5173 to go straight to the dashboard. Demo mode needs no cloud accounts. It includes fictional records, saves changes in `data/demo.json` and keeps uploads in `data/uploads`. No identity scans or signatures are fabricated. Demo reports carry a visible sample label. The demo API binds only to the local computer.
 
 The Windows launcher verifies installed dependencies and repairs a missing or incomplete installation using `npm ci`. It retries even if a failed installation has already created a `node_modules` directory. Keep `package.json` and `package-lock.json` together; direct dependency versions are pinned for repeatable installs. If you downloaded an earlier copy that failed with `Invalid Version:`, extract the corrected ZIP into a new folder and run its launcher. Keep any existing `.env` and `data` from your working copy if you have entered records.
 
@@ -28,8 +28,8 @@ The Windows launcher verifies installed dependencies and repairs a missing or in
 3. Set `MONGODB_URI` to your MongoDB Atlas or local MongoDB connection string.
 4. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` from your own Cloudinary account.
 5. Generate a strong signing secret with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and set it as `JWT_SECRET`.
-6. Set `ADMIN_EMAIL`, `ADMIN_NAME`, and an `ADMIN_PASSWORD` with at least 12 characters. Run `npm run create-admin` once. Remove `ADMIN_PASSWORD` from `.env` afterwards.
-7. Run `npm run dev` and sign in with that administrator account.
+6. Set `ACCESS_MODE=private-link` and a privately generated `DASHBOARD_ACCESS_KEY` of at least 32 characters. `ADMIN_NAME` is an optional display name. No admin email or password is needed.
+7. Run `npm run dev` and open `http://127.0.0.1:5173/#access=YOUR_PRIVATE_KEY`, replacing the placeholder with the key from your private environment. Keep the original full link in a private bookmark. Later visits on the same browser open the dashboard directly for 30 days. A key change revokes old private links and sessions.
 
 Live mode starts with an empty MongoDB database. Demo records and local uploads are not migrated automatically. No public signup is exposed. Never place secrets in frontend variables beginning with `VITE_`.
 
@@ -67,7 +67,7 @@ Use **Employee seelists** for the separate custodian and armed guard photo regis
 
 ## Build, test and serve
 
-For free hosted deployment, follow [DEPLOY_RENDER.md](DEPLOY_RENDER.md). The included `render.yaml` creates one Free web service, and the first-boot administrator setup avoids needing a paid hosting shell.
+For free hosted deployment, follow [DEPLOY_RENDER.md](DEPLOY_RENDER.md). The included `render.yaml` creates one Free web service with private-link dashboard access and no email/password form.
 
 ```powershell
 npm test
@@ -79,7 +79,7 @@ After building, `npm start` serves the frontend and API together on http://127.0
 
 For an HTTPS deployment, set `NODE_ENV=production`, `DEMO_MODE=false`, `HOST=0.0.0.0` and `APP_ORIGIN=https://your-domain`. Use a Node hosting service or a reverse proxy that terminates HTTPS and routes the frontend and API on the same origin. The production session cookie requires HTTPS. MongoDB Atlas must permit the backend host, and the host must permit Cloudinary API access. Configure your provider's environment variables rather than committing `.env`.
 
-This version runs as **one backend process**; writes are serialized to prevent document updates from overwriting each other. Do not run multiple API replicas without replacing this with database-level concurrency control. Back up the MongoDB database and Cloudinary assets using your organization's standard procedures. Sessions expire after eight hours. Sign-in rate limits are held in process memory and reset on restart.
+This version runs as **one backend process**; writes are serialized to prevent document updates from overwriting each other. Do not run multiple API replicas without replacing this with database-level concurrency control. Back up the MongoDB database and Cloudinary assets using your organization's standard procedures. Private-link sessions expire after 30 days and are revoked when their access key changes; legacy password sessions expire after eight hours. Access-attempt rate limits are held in process memory and reset on restart.
 
 ## Verification
 

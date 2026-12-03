@@ -1,4 +1,4 @@
-# Upload the contents of cms-kyc as the root of a private GitHub repository.
+# Upload the application source at the repository root; keep all secrets private.
 # New Blueprint prompts for the secrets below. Never put real secrets in this file.
 services:
   - type: web
@@ -25,11 +25,9 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
-      - key: BOOTSTRAP_ADMIN
-        value: "true"
+      - key: ACCESS_MODE
+        value: private-link
+      - key: DASHBOARD_ACCESS_KEY
+        generateValue: true
       - key: ADMIN_NAME
-        sync: false
-      - key: ADMIN_EMAIL
-        sync: false
-      - key: ADMIN_PASSWORD
         sync: false

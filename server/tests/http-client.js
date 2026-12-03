@@ -32,7 +32,7 @@ function client(app,persist=false){
         const bytes=response.bytes;let parsed;try{parsed=JSON.parse(bytes.toString());}catch{parsed=bytes;}
         assert.equal(response.status,status,`${method.toUpperCase()} ${route}: ${JSON.stringify(parsed)}`);
         if(persist&&response.headers['set-cookie']){const value=response.headers['set-cookie'];cookie=(Array.isArray(value)?value[0]:value).split(';')[0];}
-        return {body:parsed,status:response.status};
+        return {body:parsed,status:response.status,headers:response.headers};
       },
     };return builder;
   };

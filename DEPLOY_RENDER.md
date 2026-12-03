@@ -1,69 +1,52 @@
-# Free hosting: Render + MongoDB Atlas + Cloudinary
+# Deploy a password-free private dashboard on Render
 
-The React frontend and Node.js API run together as one Render web service. MongoDB Atlas stores records and Cloudinary stores authenticated document images. You do not need a separate frontend host or a paid domain.
+The dashboard opens directly from a private access link. There is no email/password form. After the first visit, the browser remembers the private workspace for 30 days. Employee records and file endpoints remain protected from visitors to the ordinary public URL.
 
-Render's Free instance is intended for a pilot / test deployment. It sleeps after 15 minutes without traffic and usually needs about a minute to wake up. Local files disappear on restart, redeploy or sleep, so this deployment must use `DEMO_MODE=false`. Your local demo data is not copied automatically. Free hosting is subject to provider usage limits; it is not an uptime commitment for daily branch operations.
+React and the Node.js API run together as one Render Free web service. MongoDB Atlas stores master records, and Cloudinary stores authenticated document images. Render Free sleeps when idle and has an ephemeral filesystem, so use `DEMO_MODE=false` for the hosted app. The local demo opens automatically and remains separate from your hosted records.
 
-Official references: [Render Free](https://render.com/docs/free), [Atlas Free limits](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/), [Cloudinary pricing](https://cloudinary.com/pricing).
+## Update the existing cms-branch-kyc service
 
-## 1. Prepare the GitHub repository
-
-Create an empty **private** repository, for example `cms-branch-kyc`.
-
-Put the **contents** of the local `cms-kyc` folder at the repository root. `package.json`, `render.yaml`, and `.node-version` should be at the root, alongside `src` and `server`.
-
-Do not upload `.env`, `data`, `node_modules`, `.offline-cache`, or employee scans. `.gitignore` already excludes them. `dist` is rebuilt on Render and does not need to be uploaded. `.env.example` is a configuration template and can be included.
-
-## 2. Prepare MongoDB Atlas
-
-1. Create a Free cluster in your Atlas account, or use your existing Free cluster.
-2. Create a database user with read/write access to the `cms_kyc` database. This is a database account, separate from your Atlas website login.
-3. Copy the Node.js driver connection string. Use `cms_kyc` as the database name. The URI has this shape:
-
-```text
-mongodb+srv://<database-user>:<URL-encoded-password>@<cluster-host>/cms_kyc?retryWrites=true&w=majority
-```
-
-4. Keep the connection string private. Enter it only in Render's environment settings.
-5. After creating the Render service, open its **Connect > Outbound** tab. Add those exact outbound CIDR ranges to the Atlas project's **Network Access** list. If the first deployment attempts to start before this is done, retry it after the network entries become active.
-
-For the exact Render UI location, see [Outbound IP addresses](https://render.com/docs/outbound-ip-addresses). Add your own computer's IP separately only if you also need local access to this Atlas database.
-
-## 3. Prepare Cloudinary
-
-From your Cloudinary console, obtain the cloud name, API key, and API secret. Enter them in Render's private environment settings. Do not put them in GitHub, frontend code, screenshots, or chat.
-
-The backend uploads originals as authenticated raw assets and retrieves them using server-signed, short-lived download requests. The browser receives file bytes through the signed-in API rather than a public Cloudinary asset URL.
-
-## 4. Create the Render Free web service
-
-Preferred method:
-
-1. In [Render Dashboard](https://dashboard.render.com), select **New > Blueprint**.
-2. Connect the private GitHub repository and allow Render access to that repository.
-3. Confirm the Blueprint uses `render.yaml` and the service plan is **Free**.
-4. Enter the prompted values below privately in Render.
-5. Create the service, allowlist its outbound IP ranges in Atlas, and let the deployment finish. If necessary, use **Manual Deploy > Deploy latest commit** after updating Atlas Network Access.
+1. Open **Render > cms-branch-kyc > Environment > Environment Variables**.
+2. Set the following two variables privately:
 
 | Variable | Value |
 | --- | --- |
-| `MONGODB_URI` | Your Atlas connection string, with database name and encoded password |
-| `CLOUDINARY_CLOUD_NAME` | Your Cloudinary cloud name |
-| `CLOUDINARY_API_KEY` | Your Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | Your Cloudinary API secret |
-| `ADMIN_NAME` | Your branch manager name |
-| `ADMIN_EMAIL` | The email you want to use to sign in |
-| `ADMIN_PASSWORD` | A unique password, at least 12 characters and at most 72 UTF-8 bytes |
+| `ACCESS_MODE` | `private-link` |
+| `DASHBOARD_ACCESS_KEY` | A long random secret of 32–256 ASCII characters, without spaces or quote characters |
 
-The Blueprint sets `NODE_ENV=production`, `DEMO_MODE=false`, `HOST=0.0.0.0` and `BOOTSTRAP_ADMIN=true`. It generates `JWT_SECRET` once and keeps it across restarts. Node 24 is selected using `.node-version`.
+You can generate a suitable key locally:
 
-Leave `APP_ORIGIN` unset for the default `onrender.com` address. The app reads Render's `RENDER_EXTERNAL_URL` automatically. If you later add a custom domain, set `APP_ORIGIN` to its full HTTPS origin, for example `https://kyc.example.com`, without a path.
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
 
-### Alternative: New > Web Service
+3. Keep `DEMO_MODE=false`, your MongoDB / Cloudinary settings, and `JWT_SECRET` as configured. Admin email/password, bootstrap and recovery settings are not used in private-link mode.
+4. Choose **Save only**, then **Manual Deploy > Deploy latest commit**. Wait for the service to become Live.
+5. Open your private link, replacing `YOUR_PRIVATE_KEY` with your actual `DASHBOARD_ACCESS_KEY` value:
 
-If you use the manual Web Service form rather than a Blueprint:
+```text
+https://cms-branch-kyc.onrender.com/#access=YOUR_PRIVATE_KEY
+```
 
-| Render setting | Value |
+The dashboard opens without asking for an email or password. Keep that full private link in a private bookmark or password manager. The app immediately removes the fragment from the visible address bar; if you bookmark the address after opening, it will contain only the public URL. Save the original complete link manually instead.
+
+On the same browser, the ordinary site address opens the dashboard while its private session remains valid. A new browser, an expired session, or **Close workspace** requires opening your private bookmark again. Changing the access key and redeploying revokes both earlier private links and existing private sessions.
+
+Never send your actual private link or key in chat, GitHub, reports, screenshots or messages to other people. Anyone holding that private link can access the workspace. The key is never bundled into frontend code or printed in application logs. It is exchanged through a same-origin POST request for a Secure, HttpOnly, SameSite cookie. Protected images use that cookie too.
+
+## Deploy a new service
+
+1. Put the application's source at the root of your GitHub repository. Never upload `.env`, `data`, `node_modules`, `.offline-cache`, or employee scans. `.gitignore` already excludes them.
+2. Create or use a MongoDB Atlas Free cluster and a database user with read/write access to `cms_kyc`. Use the Node.js driver connection string with the database name and a URL-encoded password.
+3. Obtain the Cloudinary cloud name, API key and API secret from your Cloudinary console.
+4. Open the [Deploy to Render link](https://render.com/deploy?repo=https://github.com/Thameem-cracks/cms-branch-kyc). Confirm the service plan is **Free**.
+5. Enter the prompted MongoDB / Cloudinary values privately and provide `ADMIN_NAME` as the branch manager's display name. No admin email or password is required.
+6. The Blueprint generates both `JWT_SECRET` and `DASHBOARD_ACCESS_KEY`. After the service is created, reveal and copy `DASHBOARD_ACCESS_KEY` privately from the service's Environment settings. Use it to make the private bookmark described above.
+7. In the service's **Connect > Outbound** tab, copy the outbound CIDR ranges and add them to Atlas **Network Access**. Retry the deployment if its first connection attempt happened before allowlisting was ready.
+
+For a manual **New > Web Service** deployment:
+
+| Setting | Value |
 | --- | --- |
 | Runtime | Node |
 | Root directory | Leave blank when `package.json` is at the repository root |
@@ -71,54 +54,37 @@ If you use the manual Web Service form rather than a Blueprint:
 | Start command | `npm start` |
 | Health check path | `/api/health` |
 | Instance type | Free |
+| `NODE_ENV` | `production` |
+| `DEMO_MODE` | `false` |
+| `HOST` | `0.0.0.0` |
+| `ACCESS_MODE` | `private-link` |
+| `DASHBOARD_ACCESS_KEY` | Your privately generated random key |
+| `JWT_SECRET` | A separate, privately generated random signing key, at least 32 characters |
+| `MONGODB_URI` | Your Atlas connection string |
+| `CLOUDINARY_CLOUD_NAME` | Your Cloudinary cloud name |
+| `CLOUDINARY_API_KEY` | Your Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | Your Cloudinary API secret |
+| `ADMIN_NAME` | Optional branch owner display name |
 
-Add all environment variables from the Blueprint yourself. Generate a unique signing key for `JWT_SECRET`, for example by running this locally and entering the result privately in Render:
+Node 24 is selected by `.node-version`. Leave `APP_ORIGIN` unset to use Render's `RENDER_EXTERNAL_URL`. If you add a custom domain, set `APP_ORIGIN` to that full HTTPS origin without a path.
 
-```powershell
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-```
+## Verification
 
-Do not use `npm run dev` as the hosted start command.
+Open the private link, create a test record, upload/view a test image, and prepare a report. Confirm that a private/incognito browser opened at the public URL cannot read your records. Restart the service once and confirm the saved record persists. Then remove the disposable test record before entering real branch records.
 
-## 5. First login
-
-Open the HTTPS address Render provides. On the first successful boot, the server creates the first administrator from the private `ADMIN_*` environment values. Existing administrator accounts are never reset or replaced during redeployments or sleep / wake cycles. There is no public account-creation endpoint.
-
-1. Sign in with the email and password you entered in Render.
-2. In Render environment settings, set `BOOTSTRAP_ADMIN=false` and remove `ADMIN_PASSWORD`, then save / restart. The account remains in MongoDB.
-3. Complete **Branch settings** in the app.
-4. Verify creating and editing a test record, uploading and viewing a test image, and printing a report. Delete that test record before adding actual branch records.
-5. Restart the service once and confirm that the saved record / image metadata persists. Records live in Atlas; images live in Cloudinary.
-
-The local demo workspace remains separate. This release does not automatically migrate local demo records or local uploaded files.
+Free tiers have usage limits and Render Free is intended for a pilot/testing deployment. It can sleep after inactivity; it does not provide an uptime commitment for daily branch operations. See [Render Free](https://render.com/docs/free), [Atlas Free limits](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/), and [Cloudinary pricing](https://cloudinary.com/pricing).
 
 ## Troubleshooting
 
-### Login says "Email or password is incorrect"
-
-Login checks the administrator saved in MongoDB. `ADMIN_EMAIL` and `ADMIN_PASSWORD` normally create the first account only; changing these environment variables does not overwrite an existing account.
-
-If you own the Render service and need to apply new login credentials:
-
-1. Make sure the latest source containing `server/recover-admin.js` is deployed.
-2. In **Render > cms-branch-kyc > Environment**, enter your intended `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Enter the values without wrapping them in quote characters in the dashboard. Keep the password private and use at least 12 characters (at most 72 UTF-8 bytes).
-3. Add `ADMIN_RECOVERY_ID` with a fresh identifier, for example `login-recovery-20261203-01`. This is an opt-in recovery request. Do not reuse an identifier that has already been applied.
-4. Use **Save, rebuild, and deploy**. If environment changes were saved with **Save only**, use **Manual Deploy > Deploy latest commit** so the new code and environment are both active.
-5. Wait for the deploy to be Live. The application logs should say **Administrator recovery applied**. Sign in with the exact credentials from step 2.
-6. After successful login, remove `ADMIN_RECOVERY_ID` and `ADMIN_PASSWORD`, set `BOOTSTRAP_ADMIN=false`, and save/deploy again. Your login remains in MongoDB.
-
-Recovery creates an administrator if none exists. If the database has exactly one administrator, recovery updates that account's login to the configured email/password. If there are multiple accounts, `ADMIN_EMAIL` must match an existing one, and only that account is updated. Employee records, vehicle records and document images are not touched. Every applied recovery ID is recorded so leaving it set does not keep resetting the password on restarts, and old IDs cannot be replayed. Existing signed-in sessions expire normally; rotating `JWT_SECRET` separately signs all sessions out if required.
-
-There is no public password-reset endpoint. Credentials belong only in private hosting settings, never in GitHub, chat or report screenshots.
-
 | Symptom | Check |
 | --- | --- |
-| MongoDB connection / server-selection error | Atlas connection string, database user's password, and Render outbound ranges in Atlas Network Access |
-| First administrator setup error | Set all `ADMIN_*` values; password must meet the stated length requirements |
-| Login says request origin is not allowed | Remove a localhost `APP_ORIGIN` from Render; use the service's HTTPS origin or let `RENDER_EXTERNAL_URL` supply it |
-| Service cannot be reached / port detection fails | `HOST=0.0.0.0`, `DEMO_MODE=false`, `npm start`; the app uses Render's supplied `PORT` |
-| Frontend build tool is missing | Build with `npm ci --include=dev` before `npm run build` |
-| Upload or document delivery fails | Cloudinary credentials, account limits and authenticated asset access; inspect the Render logs without copying secrets |
-| Page opens slowly after inactivity | This is expected for Render Free while the service wakes up |
+| Private dashboard page appears instead of records | Open the original complete private bookmark, including `#access=...` |
+| Link is invalid or replaced | Use the current `DASHBOARD_ACCESS_KEY`; earlier keys stop working after rotation |
+| Service reports a missing dashboard access key | Add `DASHBOARD_ACCESS_KEY` in Environment and deploy again |
+| Old email/password form still appears | Deploy the latest source commit, then refresh the page |
+| MongoDB connection error | Atlas database credentials and Render's outbound IP ranges in Atlas Network Access |
+| Request origin is not allowed | Remove a localhost `APP_ORIGIN` from Render or set the correct HTTPS site origin |
+| Uploaded document cannot be viewed | Cloudinary credentials, authenticated asset access and account quota |
+| Page wakes slowly after inactivity | Expected behavior for Render Free |
 
-No deployment has been completed merely by adding these files. A successful live deployment still needs a GitHub repository, a Render service, Atlas network access and your private service credentials.
+Private-link mode does not modify or delete existing administrators, employee records, vehicles, signatures or document images. The administrator bootstrap/recovery functions are skipped entirely in this mode. No deployment secrets are committed to GitHub.
